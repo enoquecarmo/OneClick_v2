@@ -138,10 +138,19 @@ export default function TratamentoLancamentosPage() {
     }
   }
 
-  // Guarda o arquivo enviado (se houver) para o editor reaproveitar.
+  // Guarda o arquivo enviado (se houver) para o editor reaproveitar. Quando a tabela
+  // do preview está COMPLETA (não truncada), manda ela junto para o editor não
+  // re-extrair o mesmo arquivo — mesmo reuso já feito no convert. Se o payload
+  // (arquivo + tabela) estourar a quota do sessionStorage, cai para SÓ o arquivo
+  // (editor re-extrai) — nunca pior que o comportamento anterior.
   function carregaArquivoNoEditor() {
-    if (fileBase64 && file) {
-      try { sessionStorage.setItem('tl:exemplo', JSON.stringify({ fileBase64, filename: file.name })) } catch { /* ignore */ }
+    if (!fileBase64 || !file) return
+    const base = { fileBase64, filename: file.name }
+    const table = extracted && !extracted.truncated ? { headers: extracted.headers, rows: extracted.rows } : undefined
+    try {
+      sessionStorage.setItem('tl:exemplo', JSON.stringify(table ? { ...base, table } : base))
+    } catch {
+      try { sessionStorage.setItem('tl:exemplo', JSON.stringify(base)) } catch { /* ignore */ }
     }
   }
   const FROM = encodeURIComponent('/tratamento-lancamentos')

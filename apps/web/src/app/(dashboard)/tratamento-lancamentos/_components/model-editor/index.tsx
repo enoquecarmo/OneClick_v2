@@ -126,13 +126,17 @@ export function ModelEditor({ mode, modelId, backTo }: Props) {
       const raw = sessionStorage.getItem('tl:exemplo')
       if (!raw) return
       sessionStorage.removeItem('tl:exemplo')
-      const parsed = JSON.parse(raw) as { fileBase64?: string; filename?: string }
+      const parsed = JSON.parse(raw) as { fileBase64?: string; filename?: string; table?: { headers: string[]; rows: PreviewData['rows'] } }
       if (parsed.fileBase64 && parsed.filename) {
         // Guarda p/ devolver ao fluxo principal na volta (reaproveitar o arquivo).
         exemploRef.current = { fileBase64: parsed.fileBase64, filename: parsed.filename }
-        // Arquivo já vem carregado na 1ª etapa ("Dados do Modelo"); o usuário
-        // ainda precisa informar o nome, então não pulamos a etapa.
-        void loadPreview(parsed.fileBase64, parsed.filename)
+        // Se o fluxo principal mandou a tabela já extraída (completa), reaproveita —
+        // sem re-extrair o mesmo arquivo. `totalRows = rows.length` (só vem quando não
+        // truncada). Arquivo já vem carregado na 1ª etapa; o nome ainda é do usuário.
+        const pre: PreviewData | undefined = parsed.table
+          ? { headers: parsed.table.headers, rows: parsed.table.rows, totalRows: parsed.table.rows.length, truncated: false }
+          : undefined
+        void loadPreview(parsed.fileBase64, parsed.filename, pre)
       }
     } catch { /* ignore */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -242,7 +246,9 @@ export function ModelEditor({ mode, modelId, backTo }: Props) {
   }, [preview, descricaoColuna])
 
   // ---- Upload do arquivo-exemplo ------------------------------------------
-  async function loadPreview(base64: string, filename: string) {
+  // `preExtracted`: tabela já extraída no fluxo principal (vinda junto do arquivo ao
+  // "Criar novo modelo a partir do arquivo enviado") — evita re-extrair o mesmo PDF.
+  async function loadPreview(base64: string, filename: string, preExtracted?: PreviewData) {
     setUploading(true)
     // TROCAR o arquivo durante a CRIAÇÃO reseta as descrições lidas do arquivo
     // anterior: o modelo em criação parte do zero com o novo arquivo (não é
@@ -251,11 +257,12 @@ export function ModelEditor({ mode, modelId, backTo }: Props) {
     // `preview` != null aqui só na 2ª chamada em diante = uma troca de arquivo.
     const trocaNaCriacao = mode === 'create' && !!preview
     try {
-      const res = await trpc.tratamentoLancamentos.preview.mutate({ fileBase64: base64, filename })
+      const res: PreviewData = preExtracted
+        ?? (await trpc.tratamentoLancamentos.preview.mutate({ fileBase64: base64, filename })) as PreviewData
       if (trocaNaCriacao) {
         setDef((d) => ({ ...d, contrapartida: { ...d.contrapartida, descricao: [] } }))
       }
-      setPreview(res as PreviewData)
+      setPreview(res)
       setFileName(filename)
       // NÃO descartamos mais as colunas ausentes no novo arquivo: mantemos a
       // seleção e sinalizamos em âmbar no campo (ver `colunasForaDoArquivo` + o
