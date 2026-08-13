@@ -53,6 +53,21 @@ SCI_USER=INTEGRACOES
 SCI_CHARSET=UTF8
 ```
 
+## Folha (folha-bi / Espelho da Folha)
+O painel Espelho da Folha lê um Postgres intermediário **`folha_dash`** (populado pelo ETL a partir do
+SCI). É **separado** do `DATABASE_URL`: os painéis matriz/INSS/FGTS/IRRF leem o *cache* `folha_bi_cache`
+(dentro do `saas_erp`), mas a **config de agrupamento de verbas** e a **planilha de custos (Excel)** leem
+o `folha_dash` **direto**. Sem esta env, esses dois não funcionam (o painel avisa "FOLHA_DASH_URL não
+configurada").
+```env
+FOLHA_DASH_URL=postgres://folha:SENHA@HOST:5433/folha_dash_db   # Postgres do folha_dash (ETL)
+FOLHA_SYNC_TOKEN=                                               # token do upload headless (scheduler do launcher)
+```
+- Deve apontar para o **mesmo** `folha_dash` onde o ETL escreve (`SUPABASE_DB_URL` do `importar_empresa.py`).
+- Provisionamento do banco (schema → classes → seed → dados → `resolver_todos()`): ver
+  [`scripts/folha-bi/DEPLOY.md`](../scripts/folha-bi/DEPLOY.md).
+- Default se ausente: `postgres://folha:folha_local_2026@127.0.0.1:5433/folha_dash_db` (só serve em dev local).
+
 ## Omie ERP (API REST v1)
 Integração do cadastro de clientes: localiza o cliente no Omie pelo CNPJ
 (botão "Buscar no Omie" na aba Integrações → preenche ID Omie + Empresa).
